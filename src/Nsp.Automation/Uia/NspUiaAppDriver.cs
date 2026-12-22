@@ -101,7 +101,11 @@ public sealed class NspUiaAppDriver(
                     if (title.Contains(fullPath, StringComparison.OrdinalIgnoreCase))
                     {
                         _cachedWindow = window with { Title = title };
-                        options.ExpectedOpenFileName = Path.GetFileName(fullPath);
+                        // Follow a deliberate map change only when an administrator configured
+                        // a filename filter. Otherwise remembering this name would make every
+                        // tool lose NSP after a restart, New Map or Save As.
+                        if (!string.IsNullOrWhiteSpace(options.ExpectedOpenFileName))
+                            options.ExpectedOpenFileName = Path.GetFileName(fullPath);
                         return Task.FromResult(AutomationResult.Succeeded("uia", title));
                     }
                     Thread.Sleep(200);

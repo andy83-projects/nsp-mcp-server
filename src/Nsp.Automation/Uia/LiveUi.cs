@@ -70,6 +70,26 @@ public static class LiveUi
         }).ToArray();
     }
 
+    public sealed record NativeLabel(IntPtr Parent, string Text);
+    /// <summary>Visible static text with its parent row, for long read-only lists.</summary>
+    public static IReadOnlyList<NativeLabel> NativeLabels(AutomationElement scope, int limit = 8000)
+    {
+        var result = new List<NativeLabel>();
+        var visited = 0;
+        EnumChildWindows(Handle(scope), (h, _) =>
+        {
+            var cls = new StringBuilder(256); GetClassName(h, cls, cls.Capacity);
+            if (cls.ToString().Contains("Static", StringComparison.OrdinalIgnoreCase))
+            {
+                var text = new StringBuilder(1024); GetWindowText(h, text, text.Capacity);
+                if (text.Length > 0) result.Add(new(GetParent(h), text.ToString()));
+            }
+            return ++visited < limit;
+        }, IntPtr.Zero);
+        if (visited >= limit) throw new InvalidOperationException("Native list exceeded its read limit; no partial result returned.");
+        return result;
+    }
+
     public static IEnumerable<AutomationElement> InputControls(AutomationElement scope) => NativeChildren(scope)
         .Where(c => c.Visible && (c.ClassName.Contains("WindowsForms10.EDIT", StringComparison.OrdinalIgnoreCase) ||
             c.ClassName.Contains("WindowsForms10.COMBOBOX", StringComparison.OrdinalIgnoreCase) ||
@@ -316,8 +336,42 @@ public static class LiveUi
         var root = OwnedWindows.Root(Handle(main), Handle(native));
         if (root == Handle(main)) OwnedWindows.DefaultInput(root);
         OwnedWindows.RequireForeground(root);
-        NativeClick.ClickAtScreenPoint(new Point((int)(rect.Left + rect.Width / 2), (int)(rect.Top + rect.Height / 2)));
+        var point = ExposedPoint(element, native);
+        if (point is null)
+        {
+            // NSP reports IsOffscreen=false for controls scrolled behind a sibling
+            // panel. Ask the control to scroll into view, then test again.
+            Nsp.Automation.Core.OperationContext.Checkpoint("Scrolling click target into view");
+            try
+            {
+                if (element.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll)) ((ScrollItemPattern)scroll).ScrollIntoView();
+                else element.SetFocus();
+            }
+            catch (InvalidOperationException) { }
+            Thread.Sleep(200);
+            point = ExposedPoint(element, native);
+        }
+        if (point is null) throw new InvalidOperationException("Target is scrolled out of view or covered by another control; no click sent. Scroll it into view and retry.");
+        NativeClick.ClickAtScreenPoint(point.Value);
         Thread.Sleep(150);
+    }
+
+    /// <summary>Center of the target's visible part, or null when another control is on top there.</summary>
+    private static Point? ExposedPoint(AutomationElement element, AutomationElement native)
+    {
+        var handle = Handle(native);
+        var rect = element.Current.BoundingRectangle;
+        if (rect.IsEmpty) return null;
+        for (var h = handle; h != IntPtr.Zero; h = GetParent(h))
+        {
+            rect.Intersect(NativeBounds(h));
+            if (rect.IsEmpty || rect.Width < 1 || rect.Height < 1) return null;
+            if ((GetWindowLong(h, -16) & 0x40000000) == 0) break; // top-level: do not clip a dialog to its owner
+        }
+        using var dpi = new PhysicalDpiScope();
+        var x = (int)(rect.Left + rect.Width / 2); var y = (int)(rect.Top + rect.Height / 2);
+        var hit = WindowFromPoint(new HitPoint { X = x, Y = y });
+        return hit == handle || IsChild(handle, hit) ? new Point(x, y) : null;
     }
 
     public static string? Value(AutomationElement e) =>

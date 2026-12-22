@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-22 — window tracking, click safety, dropdown commits and clearer errors
+
+Fixed:
+
+- Tools no longer lose NSP after a restart, New Map or Save As. `nsp_open_map` had been storing the opened filename as a filter for every later call.
+- Clicks are checked against what is actually on screen. A target scrolled out of view is scrolled in, or refused if another control covers it. NSP reports such controls as visible, and a click had landed on the navigation tree instead.
+- Dropdown changes are committed the way Enter does. On some pages NSP had shown the new value, passed readback, and then discarded it.
+- Tool failures return `tool_failed` with the reason instead of "An error occurred invoking".
+- Read-only calls wait up to 15 seconds for their turn, in order. Edits, clicks and keystrokes are still rejected while busy, because the page may have changed.
+- `nsp_read_table_snapshot` returns values with `axesAvailable: false` when the axis editor cannot open. Axis values are never guessed.
+- Navigation also tries "Wiring" when NSP leaves a page out of its own search results.
+- `nsp_list_setting_options` accepts `automationId`.
+
+Added:
+
+- `nsp_save_map_as`: saves under a new name, never overwrites, and returns the real path. NSP can add its version tag to the name.
+- `nsp_read_io_report`: every pin's wire color code and assigned function.
+
+Validation: Windows build with zero warnings, 88 logic tests, and live offline checks on NSP 1.49.2 with an R3 1.37.0 scratch map. The original map was reopened with an unchanged hash. Not tested with an ECU connected or on other NSP versions.
+
 ## 2026-10-26 — companion NSP skill
 
 Added the architecture-independent `haltech-nsp` skill for Codex and Claude Code,

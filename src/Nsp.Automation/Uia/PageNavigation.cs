@@ -33,6 +33,9 @@ public static class PageNavigation
     public static object Navigate(AutomationElement main, string searchText, Func<bool> matches, int maxSteps = 60, CancellationToken cancellationToken = default, bool forceSearch = false, string? destinationIdentity = null)
     {
         var watch = Stopwatch.StartNew();
+        var queries = Nsp.Automation.Core.NavigationQueries.Build(searchText, destinationIdentity);
+        var withLastResort = Nsp.Automation.Core.NavigationQueries.AddLastResort(destinationIdentity, queries);
+        if (withLastResort.Length > queries.Length) { queries = withLastResort; maxSteps = Math.Clamp(maxSteps, 1, 60) + 40; }
         var traversal = new Nsp.Automation.Core.NavigationBudget(maxSteps, () => watch.Elapsed);
         cancellationToken.ThrowIfCancellationRequested();
         Nsp.Automation.Core.OperationContext.Checkpoint("Checking navigation destination");
@@ -43,7 +46,6 @@ public static class PageNavigation
         var search = LiveUi.NativeChildren(MenuNavigator.EnsureNavigationTree(main))
             .Where(c => c.Visible && c.ClassName.Contains("WindowsForms10.Edit", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (search.Length != 1) throw new InvalidOperationException("Expected one native navigation search input; no search sent.");
-        var queries = Nsp.Automation.Core.NavigationQueries.Build(searchText, destinationIdentity);
         var tried = new List<string>();
         for (var queryIndex = 0; queryIndex < queries.Length; queryIndex++)
         {

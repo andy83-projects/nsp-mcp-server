@@ -26,6 +26,21 @@ public static class NavigationQueries
         return WithSearchFallbacks(queries);
     }
 
+    /// <summary>NSP's search omits some pages even for their own exact name (for example
+    /// "Engine Configuration - Fuel System"). Searching "Wiring" still lists them.</summary>
+    public static string? LastResort(string? destination, IEnumerable<string> tried) =>
+        destination is not null && destination.Contains(" - ", StringComparison.Ordinal) &&
+        !tried.Contains("Wiring", StringComparer.OrdinalIgnoreCase) ? "Wiring" : null;
+
+    /// <summary>Engine Configuration pages head the "Wiring" results, so try it second for them.
+    /// For other sections that list is long; keep it as the final attempt.</summary>
+    public static string[] AddLastResort(string? destination, string[] queries)
+    {
+        if (LastResort(destination, queries) is not { } extra) return queries;
+        var at = destination!.StartsWith("Engine Configuration - ", StringComparison.OrdinalIgnoreCase) ? Math.Min(1, queries.Length) : queries.Length;
+        return [.. queries[..at], extra, .. queries[at..]];
+    }
+
     // NSP sometimes rejects a complete phrase while accepting a prefix of the last
     // word or the first word alone. Broaden searches only; callers still verify the
     // original exact page/table identity before reporting success or editing.

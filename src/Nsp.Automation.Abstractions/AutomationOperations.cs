@@ -13,6 +13,31 @@ public sealed class AutomationOperations
     private Lease? active;
     public string ServerInstanceId { get; } = Guid.NewGuid().ToString("N");
 
+    private readonly LinkedList<object> waiting = new();
+    /// <summary>Wait in arrival order until the caller may try to begin. False means the wait expired.
+    /// The caller must still call TryBegin itself, so its operation context stays on its own call path.</summary>
+    public async Task<bool> WaitForTurnAsync(TimeSpan limit, CancellationToken token = default)
+    {
+        var ticket = new object();
+        lock (sync)
+        {
+            if (active is null && waiting.Count == 0) return true;
+            if (waiting.Count >= 16) return false;
+            waiting.AddLast(ticket);
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            while (watch.Elapsed < limit)
+            {
+                lock (sync) if (active is null && ReferenceEquals(waiting.First!.Value, ticket)) return true;
+                await Task.Delay(40, token);
+            }
+            return false;
+        }
+        finally { lock (sync) waiting.Remove(ticket); }
+    }
+
     public Lease? TryBegin(string toolName, CancellationToken clientCancellation = default)
     {
         lock (sync)

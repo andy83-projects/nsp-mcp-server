@@ -109,14 +109,9 @@ public sealed class UiaCapabilityProbe
                 var rect = element.Current.BoundingRectangle;
                 if (!rect.IsEmpty)
                 {
-                    var hwnd = new IntPtr(root.Current.NativeWindowHandle);
-                    ForegroundWindowActivator.Activate(hwnd);
-                    Thread.Sleep(150);
-
-                    var center = new System.Drawing.Point(
-                        (int)(rect.Left + rect.Width / 2),
-                        (int)(rect.Top + rect.Height / 2));
-                    NativeClick.ClickAtScreenPoint(center);
+                    // Same exposure check as every other click: a covered match must
+                    // not send the click to whatever is on top of it.
+                    LiveUi.Click(root, element);
 
                     var patterns = element.GetSupportedPatterns().Select(p => p.ProgrammaticName).ToList();
                     result = new UiaElementMatch(name, SafeGet(() => element.Current.AutomationId) ?? "", controlTypeName, depth, patterns);

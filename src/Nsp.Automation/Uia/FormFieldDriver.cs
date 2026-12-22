@@ -87,7 +87,11 @@ public sealed class FormFieldDriver(MenuNavigator navigator)
                     e.Current.ControlType == ControlType.ListItem && e.Current.Name == value).ToList();
                 if (matches.Count != 1) throw new InvalidOperationException($"Expected one visible dropdown option '{value}', found {matches.Count}.");
                 var option = matches[0];
-                if (option.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var select)) ((SelectionItemPattern)select).Select();
+                if (option.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var select))
+                {
+                    ((SelectionItemPattern)select).Select();
+                    NativeComboBox.Commit(field);
+                }
                 else LiveUi.Click(main, option);
             }
             finally { if (p.Current.ExpandCollapseState == ExpandCollapseState.Expanded) p.Collapse(); }

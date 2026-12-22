@@ -189,9 +189,14 @@ public sealed class TuningGridUiaDriver(NspTableNavigator navigator) : ICellDriv
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var grid = navigator.ResolveGrid(table);
-                var axes = Axes(grid, table);
-                return Task.FromResult(AutomationResult.Succeeded("uia", new { tableId = table.TableId, rowBreakpoints = axes.Rows,
-                    columnBreakpoints = axes.Columns, values = Values(grid), cellUnit = table.CellUnit }));
+                var values = Values(grid);
+                double[]? rows = null, columns = null;
+                string? axesError = null;
+                try { (rows, columns) = Axes(grid, table); }
+                catch (InvalidOperationException ex) { axesError = ex.Message; } // e.g. the owning function is disabled
+                return Task.FromResult(AutomationResult.Succeeded("uia", new { tableId = table.TableId, axesAvailable = axesError is null, rowBreakpoints = rows,
+                    columnBreakpoints = columns, values, cellUnit = table.CellUnit, axesError,
+                    warning = axesError is null ? null : "Axis values could not be read. Do not infer them." }));
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ElementNotAvailableException)
             { return Task.FromResult(AutomationResult.Failed("uia", ex.Message)); }
