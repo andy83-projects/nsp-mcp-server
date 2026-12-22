@@ -143,16 +143,18 @@ public sealed class SettingsTools(NspWindowLocator locator, NspAppDriverOptions 
     private static string Key(AutomationElement e) => string.Join(".", e.GetRuntimeId());
 
     [McpServerTool(Name = "nsp_list_setting_options", ReadOnly = true)]
-    [Description("Read native dropdown option names without opening the dropdown. Exact label must be unique, or supply a fresh inventory controlKey for repeated labels.")]
-    public object ListSettingOptions(string exactName, string scopeId = "MainPageTab", string? controlKey = null)
+    [Description("Read native dropdown option names without opening the dropdown. Give the exact label, the automationId, or both. Supply a fresh inventory controlKey for repeated labels.")]
+    public object ListSettingOptions(string? exactName = null, string scopeId = "MainPageTab", string? controlKey = null, string? automationId = null)
     {
+        if (exactName is null && string.IsNullOrEmpty(automationId)) throw new ArgumentException("exactName or automationId is required.");
         lock (MenuNavigator.InteractionLock)
         {
             var matches = LiveUi.InputControls(LiveUi.Scope(Main, scopeId)).Where(e =>
-                e.Current.ControlType == ControlType.ComboBox && e.Current.Name == exactName &&
+                e.Current.ControlType == ControlType.ComboBox && (exactName is null || e.Current.Name == exactName) &&
+                (string.IsNullOrEmpty(automationId) || e.Current.AutomationId == automationId) &&
                 (controlKey is null || Key(e) == controlKey)).ToArray();
             if (matches.Length != 1) throw new InvalidOperationException($"Expected one dropdown, found {matches.Length}.");
-            return new { exactName, currentValue = FormFieldDriver.Read(matches[0]), options = NativeComboBox.Options(matches[0]) };
+            return new { exactName = matches[0].Current.Name, automationId = matches[0].Current.AutomationId, currentValue = FormFieldDriver.Read(matches[0]), options = NativeComboBox.Options(matches[0]) };
         }
     }
 

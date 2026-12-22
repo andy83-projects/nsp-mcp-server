@@ -39,6 +39,16 @@ public static class NativeComboBox
         return result.ToArray();
     }
 
+    /// <summary>Accept the highlighted item the way a user's Enter key does. Collapsing an open
+    /// list cancels it instead: the text changes, but NSP never receives the committed selection.</summary>
+    public static void Commit(AutomationElement combo)
+    {
+        var hwnd = new IntPtr(combo.Current.NativeWindowHandle);
+        if (SendMessageTimeout(hwnd, 0x100, new IntPtr(0x0D), new IntPtr(1), 2, 2000, out _) == IntPtr.Zero)
+            throw new InvalidOperationException("Dropdown did not respond to its commit key; inspect the current value before retrying.");
+        SendMessageTimeout(hwnd, 0x101, new IntPtr(0x0D), new IntPtr(unchecked((int)0xC0000001)), 2, 2000, out _);
+    }
+
     public static AutomationElement List(AutomationElement combo)
     {
         var info = new Info { Size = Marshal.SizeOf<Info>() };

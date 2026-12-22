@@ -34,7 +34,7 @@ if (isWorker)
                 });
         })
         .WithTools<AppCommandTools>().WithTools<TableTools>().WithTools<UiaProbeTools>()
-        .WithTools<SettingsTools>().WithTools<SettingsDialogTools>().WithTools<AxisTools>().WithTools<OperationTools>().WithTools<WorkerHealthTools>();
+        .WithTools<SettingsTools>().WithTools<SettingsDialogTools>().WithTools<AxisTools>().WithTools<OperationTools>().WithTools<WorkerHealthTools>().WithTools<MapFileTools>();
     var app = builder.Build();
     app.Use(async (context, next) => {
         if (context.Request.Headers["X-Nsp-Worker-Generation"] != builder.Configuration["Nsp:WorkerToken"])
@@ -59,7 +59,7 @@ else
     builder.Services.AddSingleton(new AuditLogger(builder.Configuration["Nsp:AuditLogDirectory"] ?? "logs"));
     builder.Services.AddSingleton(new TableCatalog(KnownTables.All));
     var proxies = new List<McpServerTool>();
-    foreach (var type in new[] { typeof(AppCommandTools), typeof(TableTools), typeof(UiaProbeTools), typeof(SettingsTools), typeof(SettingsDialogTools), typeof(AxisTools), typeof(WorkerHealthTools) })
+    foreach (var type in new[] { typeof(AppCommandTools), typeof(TableTools), typeof(UiaProbeTools), typeof(SettingsTools), typeof(SettingsDialogTools), typeof(AxisTools), typeof(WorkerHealthTools), typeof(MapFileTools) })
         foreach (var method in type.GetMethods().Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null))
         {
             var metadata = McpServerTool.Create(method, _ => throw new InvalidOperationException("UIA tools execute only in the isolated worker."));
