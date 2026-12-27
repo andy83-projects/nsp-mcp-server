@@ -38,6 +38,10 @@ public sealed record TableDefinition
     /// Display units can be nonlinear; numeric headers alone are insufficient.</summary>
     public bool SupportsRowBreakpointEdits { get; init; }
     public bool SupportsColumnBreakpointEdits { get; init; }
+    /// <summary>True for a definition built on the fly to READ a table that is not in the
+    /// catalog, addressed by its exact help identity. Such a table can never be written:
+    /// every write tool resolves its target through the catalog.</summary>
+    public bool IsUnregisteredRead { get; init; }
 
     public bool MatchesHelpDocument(string helpText)
     {

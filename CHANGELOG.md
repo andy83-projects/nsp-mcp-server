@@ -1,5 +1,31 @@
 # Changes
 
+## Unreleased — table reads on an Elite 2500
+
+Read paths only. The write path and the write catalog are unchanged, and an unregistered
+read never makes a table writable.
+
+- `nsp_read_table_snapshot` reads any table by its exact `helpIdentity`, not only the 16
+  registered ones. `searchText` is optional: it defaults to the identity's last path
+  segment and retries with the parent segment if navigation runs out of steps.
+- When axis setup cannot be opened, breakpoints fall back to the live grid headers and the
+  result's `axisNote` says so. A third-axis slice is not checked in that case.
+- A registered one-row table that has rows in the open map has its rows read from axis
+  setup (Elite 2500 cranking ignition has two RPM rows).
+- A registered table whose search runs out of steps is retried by its parent node. On an
+  Elite 2500, "Flow Rate" and "Dead Time" match eight per-injector nodes before Stage 1.
+- `nsp_list_tables` returns `readOnlyInventory`: 153 table identities from a bounded survey
+  of an Elite 2500 (firmware 3.10.0). Several sit elsewhere than on a Nexus R3.
+
+Automated: 23 new logic test cases (104 total). Live, read-only, on Elite 2500 maps
+(firmware 3.10.0 and 3.13.2), win-x86 build: cranking ignition, boost target pressure, boost
+closed loop duty, per-injector flow rate and dead time, overboost cut pressure, differential
+fuel pressure minimum, idle target RPM and decel min RPM all read. Row order for
+unregistered multi-row tables is assumed highest first; it matched NSP's display on the two
+tables compared against a screenshot and is not verified per table. The parent-node retry
+for registered tables is covered by the same code path as the unregistered retry but was
+not itself confirmed live. Units and axis names are not returned for unregistered tables.
+
 ## 2026-10-26 — companion NSP skill
 
 Added the architecture-independent `haltech-nsp` skill for Codex and Claude Code,

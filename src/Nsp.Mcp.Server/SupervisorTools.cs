@@ -32,7 +32,7 @@ public sealed class SupervisorTools(WorkerSupervisor supervisor, AutomationOpera
     [McpServerTool(Name = "nsp_list_tables", ReadOnly = true)]
     [Description("List known tables and validated editing capabilities without accessing the worker or NSP.")]
     public object Tables() => new { tables = catalog.ListTables().Select(t => new { t.TableId, t.DisplayName, t.RowAxisLabel, t.ColumnAxisLabel, t.CellUnit,
-        t.CellDecimalPlaces, t.HasNoAxes, t.HelpIdentity, t.NavigationSearchText, t.SupportsSliceAxis, t.SupportsRowBreakpointEdits, t.SupportsColumnBreakpointEdits, driverKind = t.DriverKind.ToString() }) };
+        t.CellDecimalPlaces, t.HasNoAxes, t.HelpIdentity, t.NavigationSearchText, t.SupportsSliceAxis, t.SupportsRowBreakpointEdits, t.SupportsColumnBreakpointEdits, driverKind = t.DriverKind.ToString() }), readOnlyInventory = Nsp.Mcp.Tools.TableTools.ReadInventory() };
 
     [McpServerTool(Name = "nsp_get_audit_log", ReadOnly = true)]
     [Description("Read durable audit even while worker/NSP is stuck. An interrupted worker may have changed NSP before appending its outcome; missing audit is not proof that no edit happened.")]

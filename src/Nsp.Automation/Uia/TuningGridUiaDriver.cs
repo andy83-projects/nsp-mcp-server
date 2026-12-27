@@ -59,7 +59,10 @@ public sealed class TuningGridUiaDriver(NspTableNavigator navigator) : ICellDriv
         try
         {
             Console.WriteLine("[AXES] dialog found");
-            if (dialog.Current.Name != table.DisplayName + " : Table Axis Setup")
+            // An unregistered read has no known display name; the grid it was opened from was
+            // already matched by exact help identity, and OpenAxisDialog only accepts a
+            // dialog titled "... : Table Axis Setup".
+            if (!table.IsUnregisteredRead && dialog.Current.Name != table.DisplayName + " : Table Axis Setup")
                 throw new InvalidOperationException("Axis dialog identity does not match the requested table.");
             if (table.SupportsSliceAxis)
             {
@@ -181,6 +184,44 @@ public sealed class TuningGridUiaDriver(NspTableNavigator navigator) : ICellDriv
         }
     }
 
+    /// <summary>
+    /// Axes for a read. Uses the same verified path as writes first; if that fails, or for a
+    /// one-row unregistered table (which has no row axis to look up), falls back to the live
+    /// grid headers and says so in the note. Writes never call this.
+    /// </summary>
+    private (double[] Rows, double[] Columns, string? Note) AxesForRead(AutomationElement grid, TableDefinition table)
+    {
+        var g = Grid(grid);
+        var rowCount = g.Current.RowCount; var columnCount = g.Current.ColumnCount;
+        var pattern = (TablePattern)grid.GetCurrentPattern(TablePattern.Pattern);
+        var rowHeaders = pattern.Current.GetRowHeaders().Select(e => e.Current.Name).ToArray();
+        var columnHeaders = pattern.Current.GetColumnHeaders().Select(e => e.Current.Name).ToArray();
+        (double[] Rows, double[] Columns)? FromHeaders() => TableReadAxes.FromHeaders(rowCount, columnCount, rowHeaders, columnHeaders);
+        if (table.IsUnregisteredRead && rowCount == 1 && FromHeaders() is { } direct)
+            return (direct.Rows, direct.Columns, null);
+        const string rowOrder = " Row breakpoints come from axis setup and are assumed to be displayed highest first, as NSP normally shows them; that order is not verified for this table.";
+        try
+        {
+            var axes = Axes(grid, table);
+            return (axes.Rows, axes.Columns, table.IsUnregisteredRead && rowCount > 1 ? rowOrder.TrimStart() : null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (FromHeaders() is { } fallback)
+                return (fallback.Rows, fallback.Columns,
+                    "Axis setup was not read (" + ex.Message + "). Breakpoints are the live grid headers; a third-axis slice, if enabled, was not checked.");
+            // The same table can have a row axis on one ECU or map and none on another
+            // (Elite 2500 cranking ignition has two RPM rows). Its row headers are then
+            // text, so read the rows from axis setup, which still checks the dialog title.
+            if (rowCount > 1 && !table.ReadDescendingRowsFromAxisSetup)
+            {
+                var axes = Axes(grid, table with { ReadDescendingRowsFromAxisSetup = true });
+                return (axes.Rows, axes.Columns, $"The live table has {rowCount} rows; its registered definition expects one." + rowOrder);
+            }
+            throw;
+        }
+    }
+
     public Task<AutomationResult> ReadTableSnapshotAsync(TableDefinition table, CancellationToken cancellationToken = default)
     {
         lock (MenuNavigator.InteractionLock)
@@ -189,9 +230,10 @@ public sealed class TuningGridUiaDriver(NspTableNavigator navigator) : ICellDriv
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var grid = navigator.ResolveGrid(table);
-                var axes = Axes(grid, table);
-                return Task.FromResult(AutomationResult.Succeeded("uia", new { tableId = table.TableId, rowBreakpoints = axes.Rows,
-                    columnBreakpoints = axes.Columns, values = Values(grid), cellUnit = table.CellUnit }));
+                var axes = AxesForRead(grid, table);
+                return Task.FromResult(AutomationResult.Succeeded("uia", new { tableId = table.IsUnregisteredRead ? null : table.TableId,
+                    registered = !table.IsUnregisteredRead, helpIdentity = table.HelpIdentity, rowBreakpoints = axes.Rows,
+                    columnBreakpoints = axes.Columns, values = Values(grid), cellUnit = table.CellUnit, axisNote = axes.Note }));
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ElementNotAvailableException)
             { return Task.FromResult(AutomationResult.Failed("uia", ex.Message)); }

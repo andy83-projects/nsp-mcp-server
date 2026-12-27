@@ -2,6 +2,16 @@
 
 Both the MCP and the AI are fallible. Test results, readback, clamps, confirmations, and audit records are supporting evidence, not a guarantee of a valid or safe map. A competent person must check every change and the overall calibration in NSP.
 
+## Reading tables that are not registered
+
+The 16 registered tables are the ones validated for editing on a Nexus R3. Any other table
+can still be read: pass its exact help identity to `nsp_read_table_snapshot`, for example
+`helpIdentity = "Engine Functions - Overboost Cut - Cut Pressure"`. Identities come from
+`nsp_list_tables` (`readOnlyInventory`, surveyed on an Elite 2500) or `nsp_discover_tables`.
+A read never registers a table for writing. Check `axisNote` in the result: it says when
+breakpoints came from grid headers instead of axis setup, and when a row order is assumed.
+Units and axis names are not returned for unregistered tables.
+
 ## Offline workflow
 
 1. Back up the native map. Make a disposable offline copy and keep the ECU disconnected. Have one client and one NSP window active.

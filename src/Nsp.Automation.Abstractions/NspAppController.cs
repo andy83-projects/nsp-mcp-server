@@ -18,6 +18,11 @@ public sealed class NspAppController(
 
     public TableCatalog Tables => tableCatalog;
 
+    /// <summary>Driver for reading a table that is not in the catalog. Read tools only.</summary>
+    public ICellDriver ResolveReadDriver(TableDefinition unregistered) =>
+        cellDrivers.FirstOrDefault(d => d.CanHandle(unregistered))
+            ?? throw new InvalidOperationException("No cell driver can read an unregistered table.");
+
     public ICellDriver ResolveCellDriver(string tableId)
     {
         var definition = tableCatalog.TryGet(tableId)
