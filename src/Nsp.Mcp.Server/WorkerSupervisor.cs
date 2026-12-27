@@ -69,7 +69,7 @@ public sealed class WorkerSupervisor : IAsyncDisposable
         info.ArgumentList.Add("--Nsp:Worker=true"); info.ArgumentList.Add("--Nsp:WorkerReadyFile=" + ready);
         info.ArgumentList.Add("--Nsp:WorkerToken=" + generation);
         // Only the child's endpoint differs. Keep absolute source/config paths and map identity.
-        foreach (var key in new[] { "Nsp:ExpectedOpenFileName", "Nsp:ProcessNameHint", "Nsp:AuditLogDirectory", "Nsp:ClampRangesPath" })
+        foreach (var key in new[] { "Nsp:ExpectedOpenFileName", "Nsp:ProcessNameHint", "Nsp:AuditLogDirectory", "Nsp:ClampRangesPath", "Nsp:AccessMode" })
             if (configuration[key] is { } value) info.ArgumentList.Add("--" + key + "=" + value);
         if (configuration["environment"] == "RecoveryTest")
         {

@@ -1,5 +1,25 @@
 # Changes
 
+## Unreleased — server-enforced access mode
+
+Added `Nsp:AccessMode` (`ReadOnly` or `Full`). **The default is `ReadOnly`, which changes
+existing behavior:** edit tools stay unavailable until the server is started with
+`Nsp:AccessMode=Full`.
+
+- In `ReadOnly`, every tool that can change NSP or the map is left out of `tools/list` and
+  refused with `errorCode: read_only_mode` before any tool code runs, in both the supervisor
+  and the worker. Reads, page navigation, opening a settings dialog, cancelling a dialog and
+  worker recovery still work; `nsp_finish_settings_dialog` is limited to `action=Cancel`.
+- The policy is an explicit allow list and fails closed: an unlisted or future tool is
+  treated as a write, and any mode value other than `Full` is `ReadOnly`.
+- The bind address falls back to `127.0.0.1` instead of `0.0.0.0` when the setting is absent.
+- `Start-NspMcp.ps1` takes `-AccessMode`; `Start-NspMcp.cmd` passes its arguments through.
+
+Automated: 45 new logic test cases (126 total). Live, on a win-x86 self-contained build:
+`ReadOnly` listed 38 tools with no write tools and refused `nsp_write_cell`,
+`nsp_send_keyboard_shortcut` and `nsp_finish_settings_dialog` with `action=OK`; `Full`
+listed 53. No edit workflow was exercised in `Full`. See docs/USAGE.md.
+
 ## 2026-10-26 — companion NSP skill
 
 Added the architecture-independent `haltech-nsp` skill for Codex and Claude Code,

@@ -2,6 +2,31 @@
 
 Both the MCP and the AI are fallible. Test results, readback, clamps, confirmations, and audit records are supporting evidence, not a guarantee of a valid or safe map. A competent person must check every change and the overall calibration in NSP.
 
+## Access mode: read-only by default
+
+The server starts in `ReadOnly` mode unless `Nsp:AccessMode` is explicitly `Full`. The mode is
+enforced by the server before any tool code runs, in both the public endpoint and the worker.
+It does not depend on the client's approval settings or on a tool's `confirm` argument.
+
+In `ReadOnly`:
+
+- Tools that can change NSP or the map are left out of `tools/list` and refused with
+  `errorCode: read_only_mode` if called anyway. That includes table, axis, setting, function
+  and I/O writes, save and open map, and the generic input tools (`nsp_act_on_ui_element`,
+  `nsp_invoke_ui_element`, `nsp_click_in_screenshot`, `nsp_send_keyboard_shortcut`), which
+  could otherwise reach any control on screen.
+- Reads, page navigation, opening a settings dialog to read it, cancelling a dialog and worker
+  recovery still work. `nsp_finish_settings_dialog` is limited to `action=Cancel`.
+- A tool that is not on the policy's lists, including one added later, is treated as a write.
+
+To allow edits, a person at the Windows machine restarts the server with
+`.\scripts\Start-NspMcp.ps1 -AccessMode Full`, `Start-NspMcp.cmd --Nsp:AccessMode=Full`, or
+`"AccessMode": "Full"` in `appsettings.json`. Any other value is treated as `ReadOnly`. The
+console prints the active mode at startup.
+
+Read-only is not a guarantee that NSP is untouched: navigation moves the UI, opening a dialog
+can change focus, and the allowed tools still drive a real desktop application.
+
 ## Offline workflow
 
 1. Back up the native map. Make a disposable offline copy and keep the ECU disconnected. Have one client and one NSP window active.
