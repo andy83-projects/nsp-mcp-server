@@ -14,6 +14,10 @@ using Nsp.TuningTables;
 var builder = WebApplication.CreateBuilder(args);
 var operations = new AutomationOperations();
 builder.Services.AddSingleton(operations);
+// Read-only unless Nsp:AccessMode is explicitly "Full". Enforced in both the public
+// supervisor endpoint and the worker, ahead of every other filter.
+var access = ToolAccessPolicy.FromConfiguration(builder.Configuration[ToolAccessPolicy.ConfigKey]);
+builder.Services.AddSingleton(access);
 var isWorker = builder.Configuration.GetValue<bool>("Nsp:Worker");
 if (isWorker)
 {
@@ -22,6 +26,8 @@ if (isWorker)
     AutomationServices.Add(builder);
     var mcp = builder.Services.AddMcpServer().WithHttpTransport()
         .WithRequestFilters(filters => {
+            filters.AddCallToolFilter(ToolAccessFilter.CreateCall(access));
+            filters.AddListToolsFilter(ToolAccessFilter.CreateList(access));
             filters.AddCallToolFilter(OperationFilter.Create(operations));
             // Development-only integration fault injection; no public fault tool.
             if (builder.Environment.IsEnvironment("RecoveryTest"))
@@ -51,7 +57,7 @@ if (isWorker)
 }
 else
 {
-    var bind = builder.Configuration["Nsp:Server:BindAddress"] ?? "0.0.0.0";
+    var bind = builder.Configuration["Nsp:Server:BindAddress"] ?? "127.0.0.1"; // no authentication: never default to all interfaces
     var port = builder.Configuration.GetValue("Nsp:Server:Port", 6274);
     builder.WebHost.UseUrls($"http://{bind}:{port}");
     var supervisor = new WorkerSupervisor(builder.Configuration, operations);
@@ -66,8 +72,15 @@ else
             if (metadata.ProtocolTool.Name is not ("nsp_list_tables" or "nsp_get_audit_log")) proxies.Add(new WorkerProxyTool(metadata, supervisor));
         }
     builder.Services.AddMcpServer().WithHttpTransport()
-        .WithRequestFilters(filters => filters.AddCallToolFilter(OperationFilter.Create(operations)))
+        .WithRequestFilters(filters => {
+            filters.AddCallToolFilter(ToolAccessFilter.CreateCall(access));
+            filters.AddListToolsFilter(ToolAccessFilter.CreateList(access));
+            filters.AddCallToolFilter(OperationFilter.Create(operations));
+        })
         .WithTools(proxies).WithTools<SupervisorTools>();
+    Console.WriteLine(access.Mode == ToolAccessMode.Full
+        ? "Access mode: Full. Edit tools are ENABLED; every edit needs independent checking."
+        : "Access mode: ReadOnly. Edit tools are hidden and refused; set " + ToolAccessPolicy.ConfigKey + "=Full to allow edits.");
     try { await supervisor.StartAsync(); }
     catch (Exception ex) { supervisor.RecordStartupFailure(ex.Message); Console.Error.WriteLine("Worker startup failed; recovery tools remain available: " + ex.Message); }
     var app = builder.Build(); app.MapMcp();
