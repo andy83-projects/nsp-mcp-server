@@ -37,8 +37,16 @@ public sealed class TableTools(NspAppController controller, ClampRangeResolver c
             driverKind = t.DriverKind.ToString(),
         });
 
-        return new { tables };
+        return new { tables, readOnlyInventory = ReadInventory() };
     }
+
+    /// <summary>Tables that can be read, not written, by exact help identity.</summary>
+    public static object ReadInventory() => new
+    {
+        ecu = Elite2500Tables.Ecu,
+        note = "Read with nsp_read_table_snapshot helpIdentity=<exact text>. Not writable. From a bounded live survey, so not complete; a table exists only when its function is enabled in the open map.",
+        helpIdentities = Elite2500Tables.HelpIdentities,
+    };
 
     [McpServerTool(Name = "nsp_get_table_axes", ReadOnly = true)]
     [Description("Reads the actual axis breakpoint values (e.g. RPM columns, load/MAP rows) live from NSP for the given table — needed because cell addressing depends on real breakpoints, not assumed ones.")]
@@ -69,14 +77,40 @@ public sealed class TableTools(NspAppController controller, ClampRangeResolver c
     }
 
     [McpServerTool(Name = "nsp_read_table_snapshot", ReadOnly = true)]
-    [Description("Bulk-reads the full grid for a table, for diffing/audit/baseline capture before a tuning session.")]
-    public async Task<object> ReadTableSnapshot(string tableId, CancellationToken cancellationToken)
+    [Description("Bulk-reads a table's full grid and axis breakpoints. Give a registered tableId, or, to read any other table, its exact helpIdentity (from nsp_list_tables readOnlyInventory or nsp_discover_tables); searchText is optional and defaults to the identity's last segment. An unregistered read never makes a table writable. If the axis setup dialog cannot be used, breakpoints come from the live grid headers and axisNote says so. Units are whatever NSP currently displays.")]
+    public async Task<object> ReadTableSnapshot(string? tableId = null, string? helpIdentity = null, string? searchText = null, CancellationToken cancellationToken = default)
     {
-        var table = controller.Tables.TryGet(tableId);
-        if (table is null) return UnknownTable(tableId);
-        tableId = table.TableId;
-        var driver = controller.ResolveCellDriver(tableId);
-        var result = await driver.ReadTableSnapshotAsync(table, cancellationToken);
+        var table = tableId is null ? null : controller.Tables.TryGet(tableId);
+        table ??= helpIdentity is null ? null : controller.Tables.TryGet(helpIdentity);
+        if (table is not null)
+        {
+            var registeredDriver = controller.ResolveCellDriver(table.TableId);
+            var registered = await registeredDriver.ReadTableSnapshotAsync(table, cancellationToken);
+            // On an Elite 2500, "Flow Rate" and "Dead Time" match eight per-injector nodes before
+            // the Stage 1 one. If the registered search ran out of steps, search by the parent
+            // node ("Stage 1"). The exact help identity is still what confirms the table.
+            if (!registered.Success && registered.ErrorMessage?.StartsWith("Destination not verified", StringComparison.Ordinal) == true &&
+                table.HelpIdentity is { } identity && ReadOnlyTableInventory.ParentSearchTextFor(identity) is { } parentNode)
+                registered = await registeredDriver.ReadTableSnapshotAsync(table with { NavigationSearchText = parentNode }, cancellationToken);
+            return ToolResultJson.From(registered);
+        }
+        // A tableId that is really a full help identity is accepted too.
+        helpIdentity ??= tableId is not null && tableId.Contains(" - ", StringComparison.Ordinal) ? tableId : null;
+        if (string.IsNullOrWhiteSpace(helpIdentity)) return UnknownTable(tableId ?? "");
+        var derivedSearch = string.IsNullOrWhiteSpace(searchText);
+        if (derivedSearch) searchText = ReadOnlyTableInventory.SearchTextFor(helpIdentity);
+        var unregistered = new TableDefinition
+        {
+            TableId = "", DisplayName = "", RowAxisLabel = "", ColumnAxisLabel = "", CellUnit = "",
+            DriverKind = TableDriverKind.Uia, NavigationSearchText = searchText!.Trim(), HelpIdentity = helpIdentity.Trim(),
+            ReadDescendingRowsFromAxisSetup = true, IsUnregisteredRead = true,
+        };
+        var driver = controller.ResolveReadDriver(unregistered);
+        var result = await driver.ReadTableSnapshotAsync(unregistered, cancellationToken);
+        // Navigation only reads; if the short name did not reach the table, search by its parent.
+        if (!result.Success && derivedSearch && result.ErrorMessage?.StartsWith("Destination not verified", StringComparison.Ordinal) == true &&
+            ReadOnlyTableInventory.ParentSearchTextFor(helpIdentity) is { } parent)
+            result = await driver.ReadTableSnapshotAsync(unregistered with { NavigationSearchText = parent }, cancellationToken);
         return ToolResultJson.From(result);
     }
 
@@ -202,7 +236,7 @@ public sealed class TableTools(NspAppController controller, ClampRangeResolver c
     {
         success = false, errorCode = "unknown_table", tableId, actionAttempted = false,
         errorMessage = "Table is unregistered or its exact identity is ambiguous; no UI action or value write attempted.",
-        nextAction = "Call nsp_list_tables. Use a listed tableId, exact helpIdentity or unique displayName. Discovery alone does not register a table.",
+        nextAction = "Call nsp_list_tables. Use a listed tableId, exact helpIdentity or unique displayName. Discovery alone does not register a table. To READ an unregistered table, call nsp_read_table_snapshot with its exact helpIdentity and searchText from nsp_discover_tables.",
         availableTables = controller.Tables.ListTables().Select(t => new { t.TableId, t.HelpIdentity }).ToArray(),
     };
 
